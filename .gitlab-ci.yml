@@ -6,9 +6,7 @@ stages:
 variables:
   GIT_DEPTH: "0"
 
-# ==========================================
 # STAGE: LINT
-# ==========================================
 
 lint:api:
   stage: lint
@@ -47,9 +45,7 @@ test:api:
       - api/reports/junit.xml
     expire_in: 1 week
 
-# ==========================================
 # STAGE: BUILD
-# ==========================================
 
 build:docker:api:
   stage: build
