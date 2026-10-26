@@ -1,0 +1,26 @@
+# Dépendances (se réinstallent avec npm ci)
+node_modules/
+
+# Fichiers générés par les builds
+dist/
+build/
+coverage/
+
+# Secrets : JAMAIS dans Git
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+
+# Mobile (Expo)
+.expo/
+*.apk
+*.aab
+
+# Fichiers système et éditeurs
+.DS_Store
+Thumbs.db
+.idea/
