@@ -83,7 +83,7 @@ deploy:production:
     - apk add --no-cache openssh-client
     # Préparer la clé SSH
     - mkdir -p ~/.ssh
-    - echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_rsa
+    - if [ -f "$DEPLOY_SSH_KEY" ]; then cp "$DEPLOY_SSH_KEY" ~/.ssh/id_rsa; else echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_rsa; fi
     - chmod 600 ~/.ssh/id_rsa
     - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
   script:
