@@ -1,0 +1,84 @@
+version: "3.8"
+
+# ===========================================
+# Docker Compose – Production (Blue-Green)
+# ===========================================
+# Ce fichier orchestre le déploiement blue-green :
+#   - Deux conteneurs (blue & green) tournent sur des ports différents
+#   - Le script deploy.sh bascule le trafic de l'un à l'autre
+#   - Traefik sert de reverse proxy / load balancer
+# ===========================================
+
+services:
+  # ---- Reverse proxy Traefik ----
+  traefik:
+    image: traefik:v3.1
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"   # Dashboard Traefik (debug, à fermer en vrai prod)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - trinity-net
+
+  # ---- API Blue (slot 1) ----
+  api-blue:
+    image: ${DOCKER_IMAGE:-registry.gitlab.com/trinity/api:latest}
+    container_name: api-blue
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - API_PORT=3000
+    expose:
+      - "3000"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api-blue.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.api-blue.entrypoints=web"
+      - "traefik.http.services.api-blue.loadbalancer.server.port=3000"
+      # Priorité basse par défaut – le slot actif aura une priorité plus haute
+      - "traefik.http.routers.api-blue.priority=1"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - trinity-net
+
+  # ---- API Green (slot 2) ----
+  api-green:
+    image: ${DOCKER_IMAGE:-registry.gitlab.com/trinity/api:latest}
+    container_name: api-green
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - API_PORT=3000
+    expose:
+      - "3000"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api-green.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.api-green.entrypoints=web"
+      - "traefik.http.services.api-green.loadbalancer.server.port=3000"
+      - "traefik.http.routers.api-green.priority=1"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - trinity-net
+
+networks:
+  trinity-net:
+    driver: bridge
