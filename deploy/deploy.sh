@@ -135,3 +135,4 @@ log_ok "  Déploiement terminé avec succès ! 🚀"
 log_ok "  Slot actif : $NEW_SLOT"
 log_ok "  Image : $NEW_IMAGE"
 log_ok "============================================"
+

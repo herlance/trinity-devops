@@ -121,3 +121,4 @@ check_interval = 3       # Vérification toutes les 3 secondes
 
 > **Important** : `privileged = true` est nécessaire pour le job `build:docker:api`
 > qui utilise `docker:27-dind` (Docker-in-Docker).
+

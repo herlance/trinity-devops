@@ -2,6 +2,7 @@ stages:
   - lint
   - test
   - build
+  - deploy
 
 variables:
   GIT_DEPTH: "0"
@@ -65,3 +66,41 @@ build:docker:api:
         docker tag "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/api:latest"
         docker push "$CI_REGISTRY_IMAGE/api:latest"
       fi
+
+# ==========================================
+# STAGE: DEPLOY
+# ==========================================
+
+# Déploiement sur la VM Azure via SSH + Blue-Green
+deploy:production:
+  stage: deploy
+  image: alpine:latest
+  only:
+    - main
+  when: manual
+  before_script:
+    # Installer le client SSH
+    - apk add --no-cache openssh-client
+    # Préparer la clé SSH
+    - mkdir -p ~/.ssh
+    - echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    - |
+      ssh -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" << 'ENDSSH'
+        set -e
+
+        # Se connecter au registre GitLab
+        echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
+        # Aller dans le dossier de déploiement
+        cd ~/trinity-devops/deploy
+
+        # Lancer le déploiement blue-green
+        chmod +x deploy.sh
+        ./deploy.sh "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
+      ENDSSH
+  environment:
+    name: production
+    url: http://$DEPLOY_HOST
