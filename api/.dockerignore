@@ -2,6 +2,9 @@ node_modules
 dist
 reports
 coverage
+.env
+.env.*
+Dockerfile*
 .git
 .gitignore
 .npmrc
