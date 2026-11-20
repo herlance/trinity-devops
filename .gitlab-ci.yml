@@ -82,14 +82,15 @@ deploy:production:
   before_script:
     # Installer le client SSH
     - apk add --no-cache openssh-client
-    # Préparer la clé SSH
+    # Préparer la clé SSH (nettoyage des retours chariot Windows et permissions strictes)
     - mkdir -p ~/.ssh
-    - if [ -f "$DEPLOY_SSH_KEY" ]; then cp "$DEPLOY_SSH_KEY" ~/.ssh/id_rsa; else echo "$DEPLOY_SSH_KEY" > ~/.ssh/id_rsa; fi
-    - chmod 600 ~/.ssh/id_rsa
+    - if [ -f "$DEPLOY_SSH_KEY" ]; then tr -d '\r' < "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519; else echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519; fi
+    - echo "" >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
     - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
   script:
     - |
-      ssh -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" << 'ENDSSH'
+      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" << 'ENDSSH'
         set -e
 
         # Se connecter au registre GitLab
