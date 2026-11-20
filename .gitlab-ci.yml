@@ -75,6 +75,7 @@ build:docker:api:
 deploy:production:
   stage: deploy
   image: alpine:latest
+  dependencies: []
   only:
     - main
   when: manual
