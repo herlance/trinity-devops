@@ -90,7 +90,7 @@ deploy:production:
     - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
   script:
     - |
-      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" << 'ENDSSH'
+      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" << ENDSSH
         set -e
 
         # Se connecter au registre GitLab
