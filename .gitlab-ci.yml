@@ -96,8 +96,10 @@ deploy:production:
         # Se connecter au registre GitLab
         echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
-        # Aller dans le dossier de déploiement
-        cd ~/trinity-devops/deploy
+        # Aller dans le dossier de déploiement et mettre à jour les fichiers de config
+        cd ~/trinity-devops
+        git pull origin main || true
+        cd deploy
 
         # Lancer le déploiement blue-green
         chmod +x deploy.sh
