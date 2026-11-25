@@ -12,11 +12,9 @@ version: "3.8"
 services:
   # ---- Reverse proxy Traefik ----
   traefik:
-    image: traefik:v3.1
+    image: traefik:v3.6
     container_name: traefik
     restart: unless-stopped
-    environment:
-      - DOCKER_API_VERSION=1.44
     command:
       - "--api.insecure=true"
       - "--providers.docker=true"
