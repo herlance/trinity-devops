@@ -95,8 +95,9 @@ log_info "Vérification du health check sur api-$NEW_SLOT..."
 HEALTHY=false
 
 for i in $(seq 1 $MAX_RETRIES); do
-  # Vérifier le health check Docker
-  STATUS=$(docker inspect --format='{{.State.Health.Status}}' "api-$NEW_SLOT" 2>/dev/null || echo "starting")
+  # Récupérer l'ID exact du conteneur via docker compose
+  CONTAINER_ID=$(docker compose -f "$COMPOSE_FILE" ps -q "api-$NEW_SLOT")
+  STATUS=$(docker inspect --format='{{.State.Health.Status}}' "$CONTAINER_ID" 2>/dev/null || echo "starting")
 
   if [ "$STATUS" = "healthy" ]; then
     HEALTHY=true
