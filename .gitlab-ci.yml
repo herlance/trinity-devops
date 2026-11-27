@@ -26,9 +26,8 @@ gitleaks:
   script:
     - gitleaks detect --source=. --verbose --redact
 
-# ==========================================
+
 # STAGE: TEST
-# ==========================================
 
 test:api:
   stage: test
@@ -67,11 +66,8 @@ build:docker:api:
         docker push "$CI_REGISTRY_IMAGE/api:latest"
       fi
 
-# ==========================================
 # STAGE: DEPLOY
-# ==========================================
 
-# Déploiement sur la VM Azure via SSH + Blue-Green
 deploy:production:
   stage: deploy
   image: alpine:latest
@@ -80,9 +76,7 @@ deploy:production:
     - main
   when: manual
   before_script:
-    # Installer le client SSH
     - apk add --no-cache openssh-client
-    # Préparer la clé SSH (nettoyage des retours chariot Windows et permissions strictes)
     - mkdir -p ~/.ssh
     - if [ -f "$DEPLOY_SSH_KEY" ]; then tr -d '\r' < "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519; else echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519; fi
     - echo "" >> ~/.ssh/id_ed25519

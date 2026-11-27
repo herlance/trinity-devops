@@ -1,16 +1,6 @@
 version: "3.8"
 
-# ===========================================
-# Docker Compose – Production (Blue-Green)
-# ===========================================
-# Ce fichier orchestre le déploiement blue-green :
-#   - Deux conteneurs (blue & green) tournent sur des ports différents
-#   - Le script deploy.sh bascule le trafic de l'un à l'autre
-#   - Traefik sert de reverse proxy / load balancer
-# ===========================================
-
 services:
-  # ---- Reverse proxy Traefik ----
   traefik:
     image: traefik:v3.6
     container_name: traefik
@@ -22,13 +12,12 @@ services:
       - "--entrypoints.web.address=:80"
     ports:
       - "80:80"
-      - "8080:8080"   # Dashboard Traefik (debug, à fermer en vrai prod)
+      - "8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - trinity-net
 
-  # ---- API Blue (slot 1) ----
   api-blue:
     image: ${DOCKER_IMAGE:-registry.gitlab.com/trinity/api:latest}
     container_name: api-blue
@@ -43,7 +32,6 @@ services:
       - "traefik.http.routers.api-blue.rule=PathPrefix(`/`)"
       - "traefik.http.routers.api-blue.entrypoints=web"
       - "traefik.http.services.api-blue.loadbalancer.server.port=3000"
-      # Priorité basse par défaut – le slot actif aura une priorité plus haute
       - "traefik.http.routers.api-blue.priority=1"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -54,7 +42,6 @@ services:
     networks:
       - trinity-net
 
-  # ---- API Green (slot 2) ----
   api-green:
     image: ${DOCKER_IMAGE:-registry.gitlab.com/trinity/api:latest}
     container_name: api-green
@@ -82,4 +69,3 @@ services:
 networks:
   trinity-net:
     driver: bridge
-
