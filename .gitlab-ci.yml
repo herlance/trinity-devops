@@ -18,6 +18,15 @@ lint:api:
   script:
     - npm run lint
 
+lint:web:
+  stage: lint
+  image: node:22-alpine
+  before_script:
+    - cd web
+    - npm ci
+  script:
+    - npm run lint
+
 gitleaks:
   stage: lint
   image:
@@ -25,7 +34,6 @@ gitleaks:
     entrypoint: [""]
   script:
     - gitleaks detect --source=. --verbose --redact
-
 
 # STAGE: TEST
 
@@ -45,6 +53,22 @@ test:api:
       - api/reports/junit.xml
     expire_in: 1 week
 
+test:web:
+  stage: test
+  image: node:22-alpine
+  before_script:
+    - cd web
+    - npm ci
+  script:
+    - npm run test:ci
+  artifacts:
+    when: always
+    reports:
+      junit: web/reports/junit.xml
+    paths:
+      - web/reports/junit.xml
+    expire_in: 1 week
+
 # STAGE: BUILD
 
 build:docker:api:
@@ -57,7 +81,7 @@ build:docker:api:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    - docker build -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_REF_SLUG" ./api
+    - docker build -f ./api/Dockerfile.prod -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA" -t "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_REF_SLUG" ./api
     - docker push "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
     - docker push "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_REF_SLUG"
     - |
@@ -66,17 +90,66 @@ build:docker:api:
         docker push "$CI_REGISTRY_IMAGE/api:latest"
       fi
 
+build:docker:web:
+  stage: build
+  image: docker:27-cli
+  services:
+    - docker:27-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build -f ./web/Dockerfile.prod -t "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA" -t "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_REF_SLUG" ./web
+    - docker push "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_REF_SLUG"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        docker tag "$CI_REGISTRY_IMAGE/web:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/web:latest"
+        docker push "$CI_REGISTRY_IMAGE/web:latest"
+      fi
+
 # STAGE: DEPLOY
+
+deploy:dev:
+  stage: deploy
+  image: alpine:latest
+  dependencies: []
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+  before_script:
+    - apk add --no-cache openssh-client curl
+    - mkdir -p ~/.ssh
+    - if [ -f "$DEPLOY_SSH_KEY" ]; then tr -d '\r' < "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519; else echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519; fi
+    - echo "" >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519
+    - ssh-keyscan -H "${DEPLOY_DEV_HOST:-$DEPLOY_HOST}" >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    - |
+      ssh -i ~/.ssh/id_ed25519 "$DEPLOY_USER@${DEPLOY_DEV_HOST:-$DEPLOY_HOST}" << ENDSSH
+        set -e
+        echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+        cd ~/trinity-devops
+        git checkout develop
+        git pull origin develop
+        cd deploy
+        chmod +x deploy.sh
+        ./deploy.sh "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
+      ENDSSH
+    - echo "Vérification du bon fonctionnement (Smoke test - DEV)..."
+    - curl -f --retry 5 --retry-delay 3 "http://${DEPLOY_DEV_HOST:-$DEPLOY_HOST}/health"
+  environment:
+    name: development
+    url: http://${DEPLOY_DEV_HOST:-$DEPLOY_HOST}
 
 deploy:production:
   stage: deploy
   image: alpine:latest
   dependencies: []
-  only:
-    - main
-  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   before_script:
-    - apk add --no-cache openssh-client
+    - apk add --no-cache openssh-client curl
     - mkdir -p ~/.ssh
     - if [ -f "$DEPLOY_SSH_KEY" ]; then tr -d '\r' < "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519; else echo "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519; fi
     - echo "" >> ~/.ssh/id_ed25519
@@ -84,21 +157,18 @@ deploy:production:
     - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
   script:
     - |
-      ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" << ENDSSH
+      ssh -i ~/.ssh/id_ed25519 "$DEPLOY_USER@$DEPLOY_HOST" << ENDSSH
         set -e
-
-        # Se connecter au registre GitLab
         echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-
-        # Aller dans le dossier de déploiement et mettre à jour les fichiers de config
         cd ~/trinity-devops
-        git pull origin main || true
+        git checkout main
+        git pull origin main
         cd deploy
-
-        # Lancer le déploiement blue-green
         chmod +x deploy.sh
         ./deploy.sh "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
       ENDSSH
+    - echo "Vérification du bon fonctionnement (Smoke test - PROD)..."
+    - curl -f --retry 5 --retry-delay 3 "http://$DEPLOY_HOST/health"
   environment:
     name: production
     url: http://$DEPLOY_HOST
